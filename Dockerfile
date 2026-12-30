@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- Build the static frontend ----
-# Only this stage needs node/npm/node_modules — none of that ships in the
+# Only this stage needs node/pnpm/node_modules — none of that ships in the
 # final image, just the static files vite produces in dist/.
 FROM node:22-alpine AS frontend-builder
 # Where this app is actually served from — "/" for the domain root, or e.g.
@@ -10,12 +10,13 @@ FROM node:22-alpine AS frontend-builder
 # runtime (see server/env.py), since that's what the API routes use.
 ARG BASE_PATH=/
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# corepack installs the pnpm version pinned by package.json's packageManager.
+RUN corepack enable && pnpm install --frozen-lockfile
 COPY index.html vite.config.js ./
 COPY public ./public
 COPY src ./src
-RUN npm run build -- --base="$BASE_PATH"
+RUN pnpm run build --base="$BASE_PATH"
 
 # ---- Resolve the venv ----
 # uv is only ever needed to build the venv below, never at runtime — kept

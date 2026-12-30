@@ -171,8 +171,8 @@ renamed or removed service gets reported instead of silently mangled.
 ## Dev
 
 ```sh
-npm install
-npm run dev -- --host 0.0.0.0
+pnpm install
+pnpm run dev --host 0.0.0.0
 ```
 
 ## Metrics API (server/)

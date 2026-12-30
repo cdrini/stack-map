@@ -1,0 +1,8 @@
+# Flat node_modules: vite.config.js pre-bundles reka-ui, which is only a
+# transitive dependency and so isn't resolvable in pnpm's default layout.
+nodeLinker: hoisted
+# None of these need their install scripts here.
+allowBuilds:
+  errx: false
+  esbuild: false
+  vue-demi: false

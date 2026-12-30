@@ -446,7 +446,7 @@ app.include_router(router, prefix=env.STACKMAP_BASE_PATH)
 # via vite's `base` — the two must agree) so the whole app — API and UI —
 # is served from this one process; a bare `uv run uvicorn main:app` for
 # local dev has no static/ dir, so this is skipped and the frontend runs
-# separately via `npm run dev`. Mounted last so it only catches requests
+# separately via `pnpm run dev`. Mounted last so it only catches requests
 # the routes above didn't.
 STATIC_DIR = Path(__file__).parent / "static"
 if STATIC_DIR.is_dir():
