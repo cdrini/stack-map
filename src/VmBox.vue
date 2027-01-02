@@ -316,7 +316,11 @@ defineExpose({ measure })
       <div
         :ref="(el) => setContainerEl(c.id, el)"
         class="map-container"
-        :class="{ 'map-container--dimmed': attachedContainerIds && !attachedContainerIds.has(c.id) }"
+        :class="{
+          'map-container--dimmed': attachedContainerIds && !attachedContainerIds.has(c.id),
+          'map-container--discovered': c.discovered,
+        }"
+        :title="c.discovered ? 'found by discovery — nothing in the spec says what this is' : undefined"
         @mouseenter="emit('hover-container', c.id)"
         @mouseleave="emit('hover-container', null)"
       >
@@ -579,6 +583,14 @@ defineExpose({ measure })
 
 .map-container--dimmed {
   opacity: 0.3;
+}
+
+/* Found by a discovery query with nothing in the spec explaining it — no
+   role, no relationships. Marked so a workload appearing (or going) is
+   something you notice, rather than it quietly passing for curated. */
+.map-container--discovered {
+  border-style: dashed;
+  color: #64748b;
 }
 
 .map-container__header {

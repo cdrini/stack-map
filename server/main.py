@@ -8,7 +8,7 @@ direct browser fetch() gets blocked by CORS even though the server itself is
 reachable (confirmed via curl). This makes the request server-side instead,
 where CORS doesn't apply, and re-exposes it with CORS enabled for the
 frontend dev server. Prometheus (used for haproxy metrics) gets the same
-treatment, plus a local-dev override — see PROMETHEUS_URL_OVERRIDE below.
+treatment, plus a local-dev override — see PROMETHEUS_URL_OVERRIDES below.
 
 Generic over any entity's `metrics: [{ type, source, query }]` in
 stack.yaml — the frontend resolves `{{id}}`/`{{disk}}` in `query` itself and
@@ -26,6 +26,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
+import yaml
 from fastapi import APIRouter, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
@@ -66,18 +67,21 @@ if env.STACKMAP_CORS_ALLOWED_ORIGINS:
 # an arbitrary URL if that ever changed.
 ALLOWED_SOURCES = set(env.STACKMAP_GRAPHITE_SOURCES)
 
-PROMETHEUS_SOURCES = {env.STACKMAP_PROMETHEUS_SOURCE}
+PROMETHEUS_SOURCES = set(env.STACKMAP_PROMETHEUS_SOURCES)
 
-# stack.yaml always names the real production Prometheus — it's only
-# reachable from Archive's internal network, not from a developer's own
-# sandbox/laptop. Set this env var to redirect requests there to a local
-# tunnel instead (e.g. an SSH port-forward exposed to this process), without
-# having to point stack.yaml itself at a URL that wouldn't work in prod:
+# stack.yaml always names the real production metrics stores, and some of
+# them are only reachable from Archive's internal network, not from a
+# developer's own sandbox/laptop. Set this env var to redirect requests for
+# such a source to a local tunnel instead (e.g. an SSH port-forward exposed
+# to this process), without having to point stack.yaml itself at a URL that
+# wouldn't work in prod:
 #   STACKMAP_PROMETHEUS_URL_OVERRIDE=http://host.docker.internal:19090
-# Only the request target changes — `source` from the client still has to
-# match PROMETHEUS_SOURCES above, so this can't be used to reach anywhere
-# else.
-PROMETHEUS_URL_OVERRIDE = env.STACKMAP_PROMETHEUS_URL_OVERRIDE
+# Keyed by source, because sources differ in whether they need a tunnel at
+# all: sending a directly-reachable one through another source's forward
+# would simply break it. Only the request target changes — `source` from the
+# client still has to match PROMETHEUS_SOURCES above, so this can't be used
+# to reach anywhere else.
+PROMETHEUS_URL_OVERRIDES = env.STACKMAP_PROMETHEUS_URL_OVERRIDES
 
 # stack.yaml's `definition:` URLs carry line numbers into openlibrary's
 # compose files, and those go stale on their own as the files are edited. They
@@ -321,6 +325,128 @@ async def spec_definitions():
     return {d.container: d.url for d in definitions if d.block is not None}
 
 
+@router.get("/api/spec/workloads")
+async def spec_workloads():
+    """Entities the spec declares but doesn't enumerate — `{servers, vms,
+    containers}`, in the same shape as stack.yaml's own sections, for the
+    frontend to merge onto what /api/spec already gave it.
+
+    Some of the stack isn't a fixed list. A `clusters:` entry names a
+    metrics source and a query whose result rows *are* the inventory, so
+    the things running there appear (and disappear) on their own instead of
+    being transcribed by hand into a file that then rots. The three tiers
+    fall out of two labels on each row: `group` becomes the middle tier,
+    `name` the thing inside it.
+
+    Served from its own endpoint for the same reason the definition anchors
+    are: this waits on a remote query, and /api/spec is what the frontend
+    blocks on before it can render anything at all. A cluster that can't be
+    reached contributes nothing rather than failing the request — the rest
+    of the map is a perfectly good answer.
+    """
+    try:
+        spec_doc = yaml.safe_load(env.STACKMAP_SPEC_PATH.read_text()) or {}
+    except Exception as e:
+        log.warning("could not parse the spec to expand clusters: %s", e)
+        return {"servers": [], "vms": [], "containers": []}
+
+    servers, vms, containers = [], [], []
+    for cluster in spec_doc.get("clusters") or []:
+        try:
+            expanded = await _expand_cluster(cluster)
+        except Exception as e:
+            log.warning("could not expand cluster %s: %s", cluster.get("id"), e)
+            continue
+        servers.append(expanded["server"])
+        vms.extend(expanded["vms"])
+        containers.extend(expanded["containers"])
+    return {"servers": servers, "vms": vms, "containers": containers}
+
+
+async def _expand_cluster(cluster: dict) -> dict:
+    """One `clusters:` entry -> the server/vm/container entities it stands for.
+
+    `discover.groups` is an allowlist, not a filter for tidiness: a shared
+    cluster runs a great deal that has nothing to do with this map, and
+    listing what belongs on it is a judgement no query can make.
+    """
+    source = cluster["source"]
+    if source not in PROMETHEUS_SOURCES:
+        raise ValueError(f"source is not in the allowlist: {source}")
+    discover = cluster["discover"]
+    group_label, name_label = discover["group"], discover["name"]
+    allowed = discover.get("groups")
+    renames = [
+        (re.compile(r["match"]), r["to"]) for r in discover.get("rename") or []
+    ]
+
+    series = await _prometheus_instant(source, discover["query"])
+
+    found = {}
+    for labels in series:
+        group, name = labels.get(group_label), labels.get(name_label)
+        if not group or not name:
+            continue
+        if allowed is not None and group not in allowed:
+            continue
+        found.setdefault(group, {})[_rename(name, renames)] = name
+
+    # `kind` narrows what a top-level metrics/links filter applies to within
+    # a tier — these sit at the same tiers as servers/VMs/containers but
+    # answer none of the same queries. The discover labels already name what
+    # these things are, so the kinds come from there rather than from
+    # anything this server has to know.
+    server = {
+        **{k: v for k, v in cluster.items() if k not in ("discover", "source", "groups")},
+        "kind": "cluster",
+    }
+    vms = [
+        {"id": group, "hostedOn": cluster["id"], "kind": group_label, "discovered": True}
+        for group in sorted(found)
+    ]
+    containers = [
+        {
+            "id": f"{name}@{group}",
+            "hostedOn": group,
+            "image": name,
+            "kind": name_label,
+            # What the metrics store calls it, which `rename:` may have
+            # changed for display — queries still need the original.
+            "sourceName": found[group][name],
+            # Marks an entity nobody has annotated yet, so a workload
+            # appearing or vanishing is visible rather than blending in.
+            "discovered": True,
+        }
+        for group in sorted(found)
+        for name in sorted(found[group])
+    ]
+    return {"server": server, "vms": vms, "containers": containers}
+
+
+def _rename(name: str, renames: list[tuple[re.Pattern, str]]) -> str:
+    """The first matching `rename:` rule applied, or the name unchanged.
+
+    Generated names often carry a hash that changes whenever the thing is
+    recreated, which reads badly and silently breaks any annotation keyed to
+    the old id. Rewriting to the stable part keeps both working.
+    """
+    for pattern, replacement in renames:
+        if pattern.search(name):
+            return pattern.sub(replacement, name)
+    return name
+
+
+async def _prometheus_instant(source: str, query: str) -> list[dict]:
+    """The label sets of one instant query — no values, no window. Discovery
+    wants to know what exists, which is what the labels say.
+    """
+    base = PROMETHEUS_URL_OVERRIDES.get(source, source)
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        response = await client.get(f"{base}/api/v1/query", params={"query": query})
+        response.raise_for_status()
+    return [s.get("metric", {}) for s in response.json()["data"]["result"]]
+
+
 @router.get("/api/os-releases")
 async def os_releases(product: list[str] = Query(...)):
     """Release and end-of-life dates for one or more OS products, keyed by
@@ -432,7 +558,7 @@ async def _fetch_prometheus(source: str, query: list[str]):
     than N sequential ones. Uses the range-query API rather than an instant
     query, which by construction can't return a window at all.
     """
-    base = PROMETHEUS_URL_OVERRIDE or source
+    base = PROMETHEUS_URL_OVERRIDES.get(source, source)
     async with httpx.AsyncClient(timeout=10.0) as client:
         results = await asyncio.gather(*(_fetch_prometheus_one(client, base, q) for q in query))
 

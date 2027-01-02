@@ -813,3 +813,17 @@ export function customMetricColor(value, thresholds) {
   if (value >= thresholds.warn) return { color: '#854d0e', background: '#fef9c3' } // yellow
   return { plain: true } // normal
 }
+
+/**
+ * The same three tiers as customMetricColor, for a metric whose reading is a
+ * state rather than a magnitude (see a custom metric's `states:`): nothing
+ * to compare against a threshold, so the spec names the tier outright.
+ *
+ * @param {string} [severity] - 'danger', 'warn', or absent for normal.
+ * @returns {{plain: true}|{color: string, background: string}}
+ */
+export function severityColor(severity) {
+  if (severity === 'danger') return { color: '#b91c1c', background: '#fee2e2' }
+  if (severity === 'warn') return { color: '#854d0e', background: '#fef9c3' }
+  return { plain: true }
+}

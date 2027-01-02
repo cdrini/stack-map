@@ -44,11 +44,52 @@ export function definitionFor(container) {
   return definitionOverrides.value[container.id] ?? container.definition
 }
 
+// Entities the spec declares without enumerating — see /api/spec/workloads.
+// A ref, not a plain field on `spec`, for the same reason definitionOverrides
+// is one: `spec` isn't reactive, so an already-rendered map only picks these
+// up if reading them registers a dependency.
+const discovered = ref({ servers: [], vms: [], containers: [] })
+
+// Fetched after the mount, never before: it waits on a remote query, and the
+// map must not. A cluster that can't be reached simply contributes nothing.
+export async function loadWorkloads() {
+  const res = await fetch(`${basePrefix}/api/spec/workloads`)
+  if (!res.ok) throw new Error(`failed to load discovered workloads: ${res.status}`)
+  discovered.value = await res.json()
+}
+
+// Discovered entities merged with whatever the spec says about them, spec
+// winning field by field: discovery knows what exists, the spec knows what it
+// means (role, edges, links), and an entity the spec has annotated is no
+// longer an unexplained box, so it loses the `discovered` marker.
+function merge(own, found) {
+  const byId = new Map(own.map((e) => [e.id, e]))
+  const merged = found.map((e) => {
+    const annotation = byId.get(e.id)
+    if (!annotation) return e
+    byId.delete(e.id)
+    return { ...e, ...annotation, discovered: false }
+  })
+  return [...byId.values(), ...merged]
+}
+
+export function allServers() {
+  return merge(spec.servers, discovered.value.servers)
+}
+
+export function allVms() {
+  return merge(spec.vms, discovered.value.vms)
+}
+
+export function allContainers() {
+  return merge(spec.containers, discovered.value.containers)
+}
+
 // Any server, VM, container, or external carries a `relationships: [{ to,
 // label }]` field in stack.yaml. This flattens all of them into one edge
 // list, independent of which level (or externality) either end is at.
 export function buildEdges() {
-  const entities = [...spec.servers, ...spec.vms, ...spec.containers, ...spec.externals]
+  const entities = [...allServers(), ...allVms(), ...allContainers(), ...spec.externals]
   const edges = []
   for (const entity of entities) {
     for (const rel of entity.relationships || []) {
@@ -67,8 +108,8 @@ export function buildEdges() {
 // self-loops from two containers on the same VM (meaningless once
 // projected).
 export function buildTopologyEdges() {
-  const nodeIds = new Set([...spec.vms.map((vm) => vm.id), ...spec.externals.map((e) => e.id)])
-  const vmOfContainer = new Map(spec.containers.map((c) => [c.id, c.hostedOn]))
+  const nodeIds = new Set([...allVms().map((vm) => vm.id), ...spec.externals.map((e) => e.id)])
+  const vmOfContainer = new Map(allContainers().map((c) => [c.id, c.hostedOn]))
 
   function toNodeId(id) {
     if (nodeIds.has(id)) return id
@@ -93,8 +134,8 @@ export function buildTopologyEdges() {
 // touching one just doesn't resolve here — same as a VM-to-external edge
 // not projecting onto a single VM in buildTopologyEdges above.
 export function buildServerTopologyEdges() {
-  const vmOfContainer = new Map(spec.containers.map((c) => [c.id, c.hostedOn]))
-  const serverOfVm = new Map(spec.vms.map((vm) => [vm.id, vm.hostedOn]))
+  const vmOfContainer = new Map(allContainers().map((c) => [c.id, c.hostedOn]))
+  const serverOfVm = new Map(allVms().map((vm) => [vm.id, vm.hostedOn]))
 
   function toServerId(id) {
     const vmId = vmOfContainer.get(id) ?? id
@@ -127,15 +168,25 @@ export function buildServerTopologyEdges() {
 // metrics.js's `groupDiskMetricsByDisk`).
 export function metricsFor(entity, entityType) {
   const ownMetrics = entity.metrics || []
-  const globalMetrics = spec.metrics.filter(
-    (m) => !m.filter?.type || m.filter.type.includes(entityType)
-  )
+  const globalMetrics = spec.metrics.filter((m) => matchesFilter(m.filter, entity, entityType))
   const expanded = globalMetrics.flatMap((m) => {
     if (!m.query.includes('{{disk}}')) return [m]
     const disks = entity.disks || ['vda']
     return disks.map((disk) => ({ ...m, disk, query: m.query.replaceAll('{{disk}}', disk) }))
   })
-  return [...ownMetrics, ...expanded]
+  return [...ownMetrics, ...expanded].map((m) => ({ ...m, query: resolveEntityFields(m.query, entity) }))
+}
+
+// Fields only the entity knows, substituted here for the same reason
+// `{{disk}}` is — `{{id}}` alone can't address something identified by more
+// than one label. `sourceName` is what the metrics store calls the entity,
+// which is not always what the map calls it: a discovered name can be
+// rewritten for display (see the spec's `rename:`), and queries still have
+// to use the original.
+function resolveEntityFields(query, entity) {
+  return query
+    .replaceAll('{{hostedOn}}', entity.hostedOn ?? '')
+    .replaceAll('{{sourceName}}', entity.sourceName ?? entity.image ?? entity.id)
 }
 
 // Same idea as metricsFor, for an entity's `links: [{ label, url }]` (see
@@ -148,11 +199,25 @@ export function metricsFor(entity, entityType) {
 export function linksFor(entity, entityType) {
   const ownLinks = entity.links || []
   const globalLinks = spec.links.filter(
-    (l) =>
-      (!l.filter?.type || l.filter.type.includes(entityType)) &&
-      (!l.filter?.image || l.filter.image === entity.image)
+    (l) => matchesFilter(l.filter, entity, entityType) && (!l.filter?.image || l.filter.image === entity.image)
   )
   return [...ownLinks, ...globalLinks]
+}
+
+// A top-level `metrics:`/`links:` entry applies to an entity when its
+// `filter` does. `type` is the tier (the spec section the entity came from);
+// `kind` narrows within a tier, which matters because not everything at a
+// tier is the same sort of thing — a VM answers node_exporter queries and a
+// namespace doesn't, though both are positioned the same way. An entity's
+// kind defaults to its tier, and a filter naming no kind matches every kind.
+export function kindOf(entity, entityType) {
+  return entity.kind ?? entityType
+}
+
+function matchesFilter(filter, entity, entityType) {
+  if (filter?.type && !filter.type.includes(entityType)) return false
+  if (filter?.kind && !filter.kind.includes(kindOf(entity, entityType))) return false
+  return true
 }
 
 // Backs the "Collapse replica sets" toggle (see stack.yaml's doc comment
@@ -252,12 +317,14 @@ export function resolveLinkUrl(link, resourceId, hostedOn) {
 }
 
 export function buildTree() {
-  return spec.servers.map((server) => {
-    const vms = spec.vms
+  const vmsAll = allVms()
+  const containersAll = allContainers()
+  return allServers().map((server) => {
+    const vms = vmsAll
       .filter((vm) => vm.hostedOn === server.id)
       .map((vm) => ({
         ...vm,
-        containers: spec.containers.filter((c) => c.hostedOn === vm.id),
+        containers: containersAll.filter((c) => c.hostedOn === vm.id),
       }))
     return { ...server, vms }
   })

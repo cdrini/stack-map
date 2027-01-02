@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { metricsFor, spec } from './spec.js'
+import { metricsFor, spec, allVms } from './spec.js'
 import { fetchLatestMetric, infoMetric } from './metrics.js'
 import { basePrefix } from './apiBase.js'
 
@@ -60,7 +60,7 @@ let requested = null
 
 export async function loadOsReleases() {
   if (requested) return requested
-  const products = [...new Set(spec.vms.map((vm) => vm.os).filter(Boolean))]
+  const products = [...new Set(allVms().map((vm) => vm.os).filter(Boolean))]
   if (!products.length) return
   const params = new URLSearchParams(products.map((p) => ['product', p]))
   requested = fetch(`${basePrefix}/api/os-releases?${params}`)

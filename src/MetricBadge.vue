@@ -6,7 +6,13 @@
 // them, so it doesn't need to know that family exists.
 
 import { computed } from 'vue'
-import { fetchLatestMetric, resolveMetricQuery, customMetricColor, formatDuration } from './metrics.js'
+import {
+  fetchLatestMetric,
+  resolveMetricQuery,
+  customMetricColor,
+  severityColor,
+  formatDuration,
+} from './metrics.js'
 import { useMetric } from './useMetric.js'
 
 const props = defineProps({
@@ -34,17 +40,33 @@ const value = computed(() => data.value?.value ?? null)
 const isCustom = computed(() => props.metric.type === 'custom')
 const label = computed(() => (isCustom.value ? props.metric.name : props.metric.type.toUpperCase()))
 const unit = computed(() => (isCustom.value ? (props.metric.unit ?? '') : ''))
-const color = computed(() =>
-  isCustom.value && value.value !== null ? customMetricColor(value.value, props.metric.thresholds) : null
+
+// Some readings are a state, not a quantity: a sync status, an up/down. A
+// query can only return numbers, so `states:` maps each number the query can
+// produce to the words for it and how alarming it is — which keeps the
+// encoding (and what it means) in the spec, next to the query that chose it.
+const state = computed(() =>
+  isCustom.value && value.value !== null ? props.metric.states?.[value.value] : null
 )
+const color = computed(() => {
+  if (!isCustom.value || value.value === null) return null
+  if (props.metric.states) return severityColor(state.value?.severity)
+  return customMetricColor(value.value, props.metric.thresholds)
+})
 
 // A metric measured in seconds is a duration, so it's shown as one rather
 // than as a raw count that has to be divided in your head — see
 // formatDuration. Every other unit is still just appended to the figure.
+// Two decimals suits a rate or a percentage, but not a count of things —
+// `decimals:` lets a custom metric say which it is.
+const decimals = computed(() => (isCustom.value ? (props.metric.decimals ?? 2) : 2))
 const display = computed(() => {
   if (value.value === null) return null
+  // An unmapped number is shown as itself rather than swallowed: the query
+  // produced a reading the spec didn't anticipate, which is worth seeing.
+  if (props.metric.states) return state.value?.label ?? `? (${value.value})`
   if (isCustom.value && props.metric.unit === 's') return formatDuration(value.value)
-  return `${value.value.toFixed(2)}${unit.value}`
+  return `${value.value.toFixed(decimals.value)}${unit.value}`
 })
 </script>
 
@@ -63,7 +85,11 @@ const display = computed(() => {
     >
       {{ label }} {{ display }}
     </span>
-    <span v-else class="metric-badge__value metric-badge__value--error">api unreachable?</span>
+    <!-- `optional:` marks a metric that legitimately doesn't exist for every
+         entity its filter matches (a deployment with no autoscaler has no
+         ceiling), so there's nothing wrong to report when it returns no
+         data — as opposed to a metric that should be there and isn't. -->
+    <span v-else-if="!metric.optional" class="metric-badge__value metric-badge__value--error">api unreachable?</span>
   </div>
 </template>
 

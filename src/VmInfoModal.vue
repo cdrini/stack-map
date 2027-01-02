@@ -2,7 +2,7 @@
 import { computed, watch } from 'vue'
 import UModal from '@nuxt/ui/components/Modal.vue'
 import { vmInfoOpen, vmInfoContext, closeVmInfo } from './vmInfo.js'
-import { spec } from './spec.js'
+import { spec, allServers } from './spec.js'
 import { osLabel, osIcon, osSupport, loadOsReleases, loadOs } from './osInfo.js'
 
 // node_exporter knows the OS better than the spec does, whose `os`/
@@ -50,7 +50,7 @@ const rows = computed(() => {
   const vm = vmInfoContext.value
   if (!vm) return []
   const domain = spec.config?.domain
-  const server = spec.servers.find((s) => s.id === vm.hostedOn)
+  const server = allServers().find((s) => s.id === vm.hostedOn)
   return [
     ['Hostname', domain ? `${vm.id}.${domain}` : vm.id],
     ['IP', vm.ip],

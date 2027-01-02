@@ -36,6 +36,11 @@ at their VM via `hostedOn`. Flat rather than nested so relations that aren't
 strict parent/child (e.g. an haproxy's backend pool spanning VMs across
 servers) can be added later without restructuring.
 
+Nothing in the renderer knows those three names. A tier is whatever sits at
+that depth of the `hostedOn` chain, which is what lets a Kubernetes cluster
+use the same three boxes for cluster / namespace / workload — see "Cluster
+workloads" below.
+
 The container list was hand-transcribed from openlibrary's
 `compose.production.yaml` `profiles:` field (which pins each service to the
 VM(s) it deploys to) — it will drift as that file changes, so re-check it
@@ -167,6 +172,44 @@ keeps moving and its line numbers are only right until the next compose edit
 — `--no-pin` keeps whatever ref is already there. `update` only ever
 rewrites `definition:` lines, and leaves ones it couldn't resolve alone, so a
 renamed or removed service gets reported instead of silently mangled.
+
+## Cluster workloads
+
+A cluster isn't a list worth keeping: its workloads come and go, and a spec
+entry per pod would be stale by the time it was written. So `clusters:`
+declares a *query* instead, and `GET /api/spec/workloads` expands its result
+rows into the same three tiers everything else uses — the cluster as a
+server, each `discover.group` (a namespace) as a VM, each `discover.name` (a
+workload) as a container:
+
+```yaml
+clusters:
+  - id: <cluster>
+    source: https://<prometheus-compatible-api>
+    discover:
+      query: kube_deployment_status_replicas{namespace="<ns>"}
+      group: namespace      # the label that becomes the middle tier
+      name: deployment      # the label that becomes the thing inside it
+      groups: [<ns>]        # allowlist, for a cluster shared with other teams
+      rename:               # generated names carry hashes that change
+        - match: '^<prefix>-(.+)-[0-9a-f]+$'
+          to: '\1'
+```
+
+Nothing about Kubernetes is baked into the server: the query, the labels and
+the renaming all live in the spec, and `source` must be in
+`STACKMAP_PROMETHEUS_SOURCE` like any other metrics source.
+
+A spec entity whose `id` matches a discovered one annotates it rather than
+replacing it, field by field — discovery knows what exists, the spec knows
+what it means (role, edges, links). One that nothing annotates renders with
+a dashed border, so a workload appearing is something you notice instead of
+it quietly passing for curated.
+
+`filter:` on a top-level metric or link takes a `kind:` as well as a `type:`,
+which is how a VM-tier template stays off the namespace boxes: a discovered
+entity's `kind` is its tier's name in the cluster's vocabulary (`deployment`,
+`namespace`), while a declared one's defaults to its entity type.
 
 ## Dev
 

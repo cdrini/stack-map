@@ -1,4 +1,4 @@
-import { spec, linksFor, resolveLinkUrl, definitionFor } from './spec.js'
+import { spec, linksFor, resolveLinkUrl, definitionFor, allVms, allServers } from './spec.js'
 import { faviconUrl } from './favicon.js'
 import { openCpuExplainer } from './cpuExplainer.js'
 import { openRamExplainer } from './ramExplainer.js'
@@ -102,8 +102,8 @@ function serverSection(server) {
   return section(`SERVER: ${server.id}`, linkItems(server, 'server'))
 }
 
-const vmOf = (container) => spec.vms.find((vm) => vm.id === container.hostedOn)
-const serverOf = (vm) => spec.servers.find((server) => server.id === vm.hostedOn)
+const vmOf = (container) => allVms().find((vm) => vm.id === container.hostedOn)
+const serverOf = (vm) => allServers().find((server) => server.id === vm.hostedOn)
 
 // The menu for `entity` and everything hosting it. `metricType` names the
 // metric family whose badge was clicked, when it was a badge rather than

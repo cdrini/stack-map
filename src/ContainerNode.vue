@@ -90,6 +90,7 @@ defineExpose({ measure })
     :class="{
       'map-container-node--critical': hasCriticalMetric,
       'map-container-node--dimmed': attachedContainerIds && !attachedContainerIds.has(container.id),
+      'map-container-node--discovered': container.discovered,
     }"
     :style="{ left: x + 'px', top: y + 'px' }"
     @mouseenter="emit('hover-container', container.id)"
@@ -173,6 +174,14 @@ defineExpose({ measure })
 
 .map-container-node--dimmed {
   opacity: 0.3;
+}
+
+/* Found by a discovery query with nothing in the spec explaining it — no
+   role, no relationships. Marked so a workload appearing (or going) is
+   something you notice, rather than it quietly passing for curated. */
+.map-container-node--discovered {
+  border-style: dashed;
+  color: #64748b;
 }
 
 .map-container-node__header {

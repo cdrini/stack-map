@@ -57,14 +57,39 @@ class Env:
         raw = self._required("STACKMAP_GRAPHITE_SOURCE")
         return [source.strip() for source in raw.split(",") if source.strip()]
 
+    # Comma-separated, same as the Graphite allowlist above: metrics can be
+    # split across more than one Prometheus-compatible store (a cluster's
+    # own, say, alongside the one scraping bare metal), and each metric in
+    # stack.yaml names exactly which one answers it.
     @cached_property
-    def STACKMAP_PROMETHEUS_SOURCE(self) -> str:
-        return self._required("STACKMAP_PROMETHEUS_SOURCE")
+    def STACKMAP_PROMETHEUS_SOURCES(self) -> list[str]:
+        raw = self._required("STACKMAP_PROMETHEUS_SOURCE")
+        return [source.strip() for source in raw.split(",") if source.strip()]
 
     # Optional — see the comment above where this is used in main.py.
+    # Either a bare URL (overrides the single configured source) or
+    # comma-separated `source=url` pairs, which is what more than one
+    # source needs: only some of them are unreachable without a tunnel, and
+    # redirecting the reachable ones there too would break them.
     @cached_property
-    def STACKMAP_PROMETHEUS_URL_OVERRIDE(self) -> str | None:
-        return os.environ.get("STACKMAP_PROMETHEUS_URL_OVERRIDE") or None
+    def STACKMAP_PROMETHEUS_URL_OVERRIDES(self) -> dict[str, str]:
+        raw = os.environ.get("STACKMAP_PROMETHEUS_URL_OVERRIDE")
+        if not raw:
+            return {}
+        entries = [e.strip() for e in raw.split(",") if e.strip()]
+        if not any("=" in e for e in entries):
+            sources = self.STACKMAP_PROMETHEUS_SOURCES
+            if len(sources) != 1:
+                raise RuntimeError(
+                    "STACKMAP_PROMETHEUS_URL_OVERRIDE needs `source=url` pairs "
+                    "when STACKMAP_PROMETHEUS_SOURCE names more than one source"
+                )
+            return {sources[0]: entries[0]}
+        overrides = {}
+        for entry in entries:
+            source, _, url = entry.partition("=")
+            overrides[source.strip()] = url.strip()
+        return overrides
 
     # Empty by default — no CORS headers at all, so cross-origin requests
     # are blocked by the browser's normal same-origin policy, until

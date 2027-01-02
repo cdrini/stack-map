@@ -4,6 +4,7 @@ import {
   spec,
   buildTree,
   buildEdges,
+  allContainers as specContainers,
   buildTopologyEdges,
   metricsFor,
   collapseReplicaSets,
@@ -108,7 +109,7 @@ const layoutMode = computed(() => {
 
 const tree = computed(() => buildTree())
 const allVms = computed(() => tree.value.flatMap((server) => server.vms))
-const allContainers = computed(() => spec.containers)
+const allContainers = computed(() => specContainers())
 
 // "Collapse replica sets" — see stack.yaml's doc comment on `replicaSet`.
 // Only meaningful in the ungrouped views: "Group by server" always shows
@@ -200,23 +201,45 @@ function setContainerCalibrationRef(containerId, el) {
   else delete containerCalibrationRefs[containerId]
 }
 
-onMounted(async () => {
+// Entities whose box hasn't been measured yet. Normally everything, once,
+// before the first paint — but entities the spec doesn't enumerate arrive
+// after that (see spec.js's loadWorkloads), and an unmeasured box can't be
+// positioned, so the pool comes back for them rather than being a one-shot.
+const unmeasuredVms = computed(() => allVms.value.filter((vm) => !measuredSizes.value.has(vm.id)))
+const unmeasuredContainers = computed(() =>
+  allContainers.value.filter((c) => !measuredContainerSizes.value.has(c.id))
+)
+const calibrating = computed(
+  () => !initialSizesReady.value || unmeasuredVms.value.length > 0 || unmeasuredContainers.value.length > 0
+)
+
+async function measurePending() {
   await nextTick()
-  const sizes = new Map()
-  for (const vm of allVms.value) {
-    const el = calibrationRefs[vm.id]
-    if (el) sizes.set(vm.id, el.measure())
+  if (unmeasuredVms.value.length) {
+    const sizes = new Map(measuredSizes.value)
+    for (const vm of unmeasuredVms.value) {
+      const el = calibrationRefs[vm.id]
+      if (el) sizes.set(vm.id, el.measure())
+    }
+    measuredSizes.value = sizes
   }
-  measuredSizes.value = sizes
-
-  const containerSizes = new Map()
-  for (const c of allContainers.value) {
-    const el = containerCalibrationRefs[c.id]
-    if (el) containerSizes.set(c.id, el.measure())
+  if (unmeasuredContainers.value.length) {
+    const containerSizes = new Map(measuredContainerSizes.value)
+    for (const c of unmeasuredContainers.value) {
+      const el = containerCalibrationRefs[c.id]
+      if (el) containerSizes.set(c.id, el.measure())
+    }
+    measuredContainerSizes.value = containerSizes
   }
-  measuredContainerSizes.value = containerSizes
-
   initialSizesReady.value = true
+}
+
+onMounted(measurePending)
+
+// Measures whatever the pool has just rendered for the new arrivals. Guarded
+// on the pool actually being up, since measuring needs its refs.
+watch(calibrating, (isCalibrating) => {
+  if (isCalibrating) measurePending()
 })
 
 const realVmRefs = {}
@@ -802,7 +825,7 @@ const { view, dragging, onWheel, onPointerDown, onPointerMove, onPointerUp, zoom
          computed — see measuredSizes/measuredContainerSizes above. Torn
          down once that's done; it's not kept around as a
          permanently-hidden duplicate of the real map. -->
-    <div v-if="!initialSizesReady" class="map-calibration-pool" aria-hidden="true">
+    <div v-if="calibrating" class="map-calibration-pool" aria-hidden="true">
       <VmBox v-for="vm in allVms" :key="vm.id" :vm="vm" :show-ip="showIp" :show-os="showOs" :ref="(el) => setCalibrationRef(vm.id, el)" />
       <ContainerNode
         v-for="c in allContainers"

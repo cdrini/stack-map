@@ -23,12 +23,12 @@ const SERVER_GAP = 28
 const COLUMN_GAP = 84 // horizontal gap between topological columns in the flat (ungrouped) map view
 const MAX_ROW_WIDTH = 1500
 
-function layoutVm(vm, measured) {
-  const containerPositions = vm.containers.map((container) => {
-    const m = measured.containers.find((c) => c.id === container.id)
-    return { container, x: m.x, y: m.y, width: m.width, height: m.height }
+function layoutVm(vm, measuredVm) {
+  const containerPositions = vm.containers.flatMap((container) => {
+    const m = measuredVm.containers.find((c) => c.id === container.id)
+    return m ? [{ container, x: m.x, y: m.y, width: m.width, height: m.height }] : []
   })
-  return { kind: 'vm', id: vm.id, vm, width: measured.width, height: measured.height, containerPositions }
+  return { kind: 'vm', id: vm.id, vm, width: measuredVm.width, height: measuredVm.height, containerPositions }
 }
 
 function layoutExternalNode(external) {
@@ -46,8 +46,20 @@ function layoutContainerNode(container, measured) {
 // one server — the unit computeMapLayout positions within that server's
 // box, either topologically or grid-packed below.
 function unitsForServer(server, granularity, measuredSizes) {
-  if (granularity === 'vm') return server.vms.map((vm) => layoutVm(vm, measuredSizes.get(vm.id)))
-  return server.vms.flatMap((vm) => vm.containers).map((c) => layoutContainerNode(c, measuredSizes.get(c.id)))
+  if (granularity === 'vm') return measured(server.vms, measuredSizes).map(([vm, m]) => layoutVm(vm, m))
+  const containers = server.vms.flatMap((vm) => vm.containers)
+  return measured(containers, measuredSizes).map(([c, m]) => layoutContainerNode(c, m))
+}
+
+// An entity can only be positioned once its box has been measured. Entities
+// that aren't listed in the spec arrive after the first calibration pass, so
+// there is a frame or two where one exists with no size yet; it joins the
+// layout on the pass after it's measured rather than breaking this one.
+function measured(entities, measuredSizes) {
+  return entities.flatMap((e) => {
+    const m = measuredSizes.get(e.id)
+    return m ? [[e, m]] : []
+  })
 }
 
 // One server's units (VMs, or containers when "Group by VM" is unchecked),
@@ -493,6 +505,12 @@ function findComponents(ids, edges) {
 function computeTopologicalLayout(nodes, edges) {
   const dimsById = new Map(nodes.map((n) => [n.id, n]))
 
+  // An edge can name something that isn't being positioned — an entity whose
+  // box hasn't been measured yet (see `measured`), or one the spec annotates
+  // but discovery hasn't produced. It can't route to a node that isn't here,
+  // and keeping it would only mean reading dimensions off `undefined`.
+  edges = edges.filter((e) => dimsById.has(e.from) && dimsById.has(e.to))
+
   const connected = new Set()
   edges.forEach((e) => {
     connected.add(e.from)
@@ -586,7 +604,7 @@ function computeTopologicalLayout(nodes, edges) {
 // for callers that don't need that.
 export function computeFlatMapLayout(vms, externals = [], measuredSizes, edges = buildTopologyEdges()) {
   const nodes = [
-    ...vms.map((vm) => layoutVm(vm, measuredSizes.get(vm.id))),
+    ...measured(vms, measuredSizes).map(([vm, m]) => layoutVm(vm, m)),
     ...externals.map(layoutExternalNode),
   ]
   return computeTopologicalLayout(nodes, edges)
@@ -602,7 +620,7 @@ export function computeFlatMapLayout(vms, externals = [], measuredSizes, edges =
 // VM-projection step.
 export function computeContainerMapLayout(containers, externals = [], measuredSizes, edges = buildEdges()) {
   const nodes = [
-    ...containers.map((c) => layoutContainerNode(c, measuredSizes.get(c.id))),
+    ...measured(containers, measuredSizes).map(([c, m]) => layoutContainerNode(c, m)),
     ...externals.map(layoutExternalNode),
   ]
   return computeTopologicalLayout(nodes, edges)
