@@ -242,6 +242,7 @@ clusters:
       group: namespace      # the label that becomes the middle tier
       name: deployment      # the label that becomes the thing inside it
       groups: [<ns>]        # allowlist, for a cluster shared with other teams
+      groupApplication: kubernetes   # icon for the middle tier (see apps.js)
       rename:               # generated names carry hashes that change
         - match: '^<prefix>-(.+)-[0-9a-f]+$'
           to: '\1'

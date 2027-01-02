@@ -400,8 +400,18 @@ async def _expand_cluster(cluster: dict) -> dict:
         **{k: v for k, v in cluster.items() if k not in ("discover", "source", "groups")},
         "kind": "cluster",
     }
+    # Every group a cluster discovers is the same kind of thing, so what to
+    # badge them with is the cluster's to say — an entry per namespace would
+    # exist only to repeat it, and a new one would arrive unmarked.
+    group_application = discover.get("groupApplication")
     vms = [
-        {"id": group, "hostedOn": cluster["id"], "kind": group_label, "discovered": True}
+        {
+            "id": group,
+            "hostedOn": cluster["id"],
+            "kind": group_label,
+            "discovered": True,
+            **({"application": group_application} if group_application else {}),
+        }
         for group in sorted(found)
     ]
     containers = [

@@ -251,6 +251,15 @@ defineExpose({ measure })
     :style="{ left: x + 'px', top: y + 'px' }"
   >
     <div class="map-vm__header">
+      <!-- A VM and a cluster namespace are the same box, so without this the
+           only thing telling them apart is recognising the name. -->
+      <img
+        v-if="appFor(vm.application)?.icon"
+        class="map-vm__app-icon"
+        :src="appFor(vm.application).icon"
+        :alt="appFor(vm.application).label"
+        :title="appFor(vm.application).label"
+      />
       <span class="map-vm__name" role="button" tabindex="0" @click="openVmInfo(vm)" @keydown.enter="openVmInfo(vm)">
         {{ vm.replicaSetName ?? vm.id }}
       </span>
@@ -496,6 +505,13 @@ defineExpose({ measure })
   align-items: baseline;
   gap: 0.4rem;
   margin-bottom: 3px;
+}
+
+.map-vm__app-icon {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  align-self: center;
 }
 
 .map-vm__name {

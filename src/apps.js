@@ -28,6 +28,11 @@ export const APPS = {
     label: 'PostgreSQL',
     icon: 'https://www.postgresql.org/favicon.ico',
   },
+  // kubernetes.io serves no /favicon.ico; this is the icon its own pages use.
+  kubernetes: {
+    label: 'Kubernetes',
+    icon: 'https://kubernetes.io/icons/favicon-32.png',
+  },
 }
 
 export function appFor(applicationKey) {
