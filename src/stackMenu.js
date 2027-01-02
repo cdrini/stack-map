@@ -1,4 +1,4 @@
-import { spec, linksFor, resolveLinkUrl, definitionFor, allVms, allServers } from './spec.js'
+import { spec, linksFor, resolveLinkUrl, definitionFor, kindOf, allVms, allServers } from './spec.js'
 import { faviconUrl } from './favicon.js'
 import { openCpuExplainer } from './cpuExplainer.js'
 import { openRamExplainer } from './ramExplainer.js'
@@ -17,8 +17,8 @@ import { openDiskExplainer } from './diskExplainer.js'
 //
 // A layer with nothing to offer is dropped rather than shown as an empty
 // heading, so this stays quiet until there's actually something under it:
-// servers currently have no `links:` at all, so no SERVER section appears
-// anywhere yet, and it starts appearing on its own once one is added.
+// a host with no `links:` contributes no section, and starts contributing
+// one on its own once a link matching it is added.
 
 // Metric families whose badge has an explainer modal to point at. The rest
 // (haproxy, solr, custom) have no METRIC section, so right-clicking one of
@@ -64,6 +64,14 @@ function metricSection(type) {
   ])
 }
 
+// The three box types are tiers, not kinds: the same container box is a
+// compose container on one host and a deployment in a cluster. `kind:` is
+// where an entity says which it is, so the heading names the thing rather
+// than the slot it sits in.
+function tierHeading(entity, entityType, name) {
+  return `${kindOf(entity, entityType).toUpperCase()}: ${name}`
+}
+
 function containerSection(container) {
   // Unlike links, "View definition" shows up even when there's nothing to
   // open — a container with no `definition:` is worth surfacing as a gap
@@ -89,17 +97,20 @@ function containerSection(container) {
     })
   }
 
-  return section(`CONTAINER: ${container.image}`, [...items, ...linkItems(container, 'container')])
+  return section(tierHeading(container, 'container', container.image), [
+    ...items,
+    ...linkItems(container, 'container'),
+  ])
 }
 
 function vmSection(vm) {
   // Named the way its box is, so a collapsed replica set's menu says the
   // set's name rather than whichever member represents it.
-  return section(`VM: ${vm.replicaSetName ?? vm.id}`, linkItems(vm, 'vm'))
+  return section(tierHeading(vm, 'vm', vm.replicaSetName ?? vm.id), linkItems(vm, 'vm'))
 }
 
 function serverSection(server) {
-  return section(`SERVER: ${server.id}`, linkItems(server, 'server'))
+  return section(tierHeading(server, 'server', server.id), linkItems(server, 'server'))
 }
 
 const vmOf = (container) => allVms().find((vm) => vm.id === container.hostedOn)
