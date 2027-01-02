@@ -255,7 +255,15 @@ export function infoMetric(metrics, type) {
   return metrics.find((m) => m.type === type)
 }
 
+// A metric that says how many of something there are, rather than how it's
+// doing — `display: count` in the spec. It belongs in the header chip next
+// to the name (see CountBadge), so it's pulled out of the badge rows here.
+export function isCountMetric(metric) {
+  return metric.display === 'count'
+}
+
 export function partitionMetricFamilies(metrics) {
+  const countMetric = metrics.find(isCountMetric) ?? null
   const cpuMetrics = metrics.filter((m) => CPU_METRIC_TYPES.has(m.type))
   const ramMetrics = metrics.filter((m) => RAM_METRIC_TYPES.has(m.type))
   const diskMetrics = metrics.filter((m) => DISK_METRIC_TYPES.has(m.type))
@@ -268,9 +276,10 @@ export function partitionMetricFamilies(metrics) {
       !DISK_METRIC_TYPES.has(m.type) &&
       !HAPROXY_METRIC_TYPES.has(m.type) &&
       !SOLR_METRIC_TYPES.has(m.type) &&
-      !INFO_METRIC_TYPES.has(m.type)
+      !INFO_METRIC_TYPES.has(m.type) &&
+      !isCountMetric(m)
   )
-  return { cpuMetrics, ramMetrics, diskMetrics, haproxyMetrics, solrMetrics, otherMetrics }
+  return { countMetric, cpuMetrics, ramMetrics, diskMetrics, haproxyMetrics, solrMetrics, otherMetrics }
 }
 
 // A VM with multiple disks (see stack.yaml's `disks:` field) has its

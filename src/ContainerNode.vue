@@ -15,6 +15,7 @@ import UContextMenu from '@nuxt/ui/components/ContextMenu.vue'
 import HaproxyBadge from './HaproxyBadge.vue'
 import SolrBadge from './SolrBadge.vue'
 import MetricBadge from './MetricBadge.vue'
+import CountBadge from './CountBadge.vue'
 
 const props = defineProps({
   container: { type: Object, required: true },
@@ -30,10 +31,13 @@ const families = computed(() => partitionMetricFamilies(metricsFor(props.contain
 const haproxyGroups = computed(() => groupHaproxyMetricsByBackend(families.value.haproxyMetrics))
 const solrGroups = computed(() => groupSolrMetricsByHandler(families.value.solrMetrics))
 const otherMetrics = computed(() => families.value.otherMetrics)
+const countMetric = computed(() => families.value.countMetric)
 
 // Same idea as VmBox.vue's totalBadges/checkAllSettled, scoped to just this
 // one container's own badges rather than a whole VM's worth.
-const totalBadges = computed(() => haproxyGroups.value.length + solrGroups.value.length + otherMetrics.value.length)
+const totalBadges = computed(
+  () => haproxyGroups.value.length + solrGroups.value.length + otherMetrics.value.length + (countMetric.value ? 1 : 0)
+)
 let settledCount = 0
 let hasEmittedSettled = false
 function checkAllSettled() {
@@ -105,8 +109,16 @@ defineExpose({ measure })
       />
       <span v-else class="map-container-node__dot" />
       <span class="map-container-node__label">{{ container.image }}</span>
+      <CountBadge
+        v-if="countMetric"
+        class="map-container-node__replicas"
+        :metric="countMetric"
+        :resource-id="container.id"
+        :noun="countMetric.name?.toLowerCase()"
+        @settled="onBadgeSettled"
+      />
       <span
-        v-if="container.replicas"
+        v-else-if="container.replicas"
         class="map-container-node__replicas"
         :title="`${container.replicas} replicas`"
       >

@@ -55,6 +55,11 @@ top-level `metrics:` list applies a metric to every entity matching its
 per-entity — see the doc comments at the top of `src/stack.yaml` for the
 full shape, including how the `cpu-busy`/`cpu-wait`/`cpu-steal` family works.
 
+A container shows how many of it there are as an `xN` chip beside its name:
+either a static `replicas:`, or — for a scale something else moves, like a
+deployment's pod count — a metric marked `display: count`, which goes in that
+chip instead of a badge row of its own.
+
 A container can also carry `config:` — a link to the config file that drives
 it, e.g. an haproxy's `haproxy.cfg` — shown as "View config" in its
 right-click menu. Unlike `definition:` it's a whole-file link with no line

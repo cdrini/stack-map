@@ -13,6 +13,7 @@ import { openVmInfo } from './vmInfo.js'
 import { osLabel, osIcon, isEol, loadOs, loadOsReleases } from './osInfo.js'
 import UContextMenu from '@nuxt/ui/components/ContextMenu.vue'
 import MetricBadge from './MetricBadge.vue'
+import CountBadge from './CountBadge.vue'
 import CpuBadge from './CpuBadge.vue'
 import MemBadge from './MemBadge.vue'
 import DiskBadge from './DiskBadge.vue'
@@ -70,6 +71,9 @@ const solrGroupsByContainer = computed(() =>
 const otherMetricsByContainer = computed(() =>
   Object.fromEntries(props.vm.containers.map((c) => [c.id, containerFamiliesById.value[c.id].otherMetrics]))
 )
+const countMetricByContainer = computed(() =>
+  Object.fromEntries(props.vm.containers.map((c) => [c.id, containerFamiliesById.value[c.id].countMetric]))
+)
 
 // Rather than hand-tracking header/row/divider pixel heights in mapLayout.js
 // (a stack of independently-evolvable numbers that drifted out of sync with
@@ -88,7 +92,8 @@ const totalBadges = computed(() => {
   const haproxyBadges = Object.values(haproxyGroupsByContainer.value).reduce((sum, groups) => sum + groups.length, 0)
   const solrBadges = Object.values(solrGroupsByContainer.value).reduce((sum, groups) => sum + groups.length, 0)
   const otherBadges = Object.values(otherMetricsByContainer.value).reduce((sum, metrics) => sum + metrics.length, 0)
-  return vmBadges + haproxyBadges + solrBadges + otherBadges
+  const countBadges = Object.values(countMetricByContainer.value).filter(Boolean).length
+  return vmBadges + haproxyBadges + solrBadges + otherBadges + countBadges
 })
 let settledCount = 0
 let hasEmittedSettled = false
@@ -333,7 +338,15 @@ defineExpose({ measure })
           />
           <span v-else class="map-container__dot" />
           <span class="map-container__label">{{ c.image }}</span>
-          <span v-if="c.replicas" class="map-container__replicas" :title="`${c.replicas} replicas`">x{{ c.replicas }}</span>
+          <CountBadge
+            v-if="countMetricByContainer[c.id]"
+            class="map-container__replicas"
+            :metric="countMetricByContainer[c.id]"
+            :resource-id="c.id"
+            :noun="countMetricByContainer[c.id].name?.toLowerCase()"
+            @settled="onBadgeSettled"
+          />
+          <span v-else-if="c.replicas" class="map-container__replicas" :title="`${c.replicas} replicas`">x{{ c.replicas }}</span>
         </div>
         <div v-if="haproxyGroupsByContainer[c.id].length" class="map-container__backends">
           <div v-for="group in haproxyGroupsByContainer[c.id]" :key="'haproxy-' + group.backend" class="map-container__backend">
