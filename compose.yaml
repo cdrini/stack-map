@@ -30,8 +30,15 @@ services:
     environment:
       STACKMAP_SPEC_PATH: /data/stack.yaml
       STACKMAP_BASE_PATH: ${STACKMAP_BASE_PATH:-}
-    # Lets STACKMAP_PROMETHEUS_URL_OVERRIDE reach a tunnel/service running on
-    # the host from Linux too — Docker Desktop (Mac/Windows) already resolves
-    # host.docker.internal without this.
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+    # Uncomment to let STACKMAP_PROMETHEUS_URL_OVERRIDE reach a tunnel or
+    # service running on the Docker host — only needed when that override
+    # names host.docker.internal, and only on Linux (Docker Desktop resolves
+    # the name on its own). Off by default because `host-gateway` is resolved
+    # by the daemon, and a daemon whose host-gateway address is unset fails
+    # the container at start with "could not parse extra host IP".
+    #
+    # Prefer the env var to editing this line, so a host that needs it can
+    # pin its own bridge gateway (`docker network inspect bridge`) without
+    # the compose file differing between deployments.
+    # extra_hosts:
+    #   - "host.docker.internal:${STACKMAP_HOST_GATEWAY:-host-gateway}"
