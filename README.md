@@ -68,10 +68,10 @@ file that isn't committed.
 
 ```sh
 scripts/stackmap.py vms                             # every VM id, one per line
-scripts/stackmap.py get ol-web0 ip                  # one scalar field
-scripts/stackmap.py set ol-web0 os=ubuntu           # set or add fields
+scripts/stackmap.py get web0 ip                     # one scalar field
+scripts/stackmap.py set web0 os=ubuntu              # set or add fields
 scripts/collect-os.sh --dry-run                     # ssh every VM, report
-scripts/collect-os.sh ol-web0 ol-db0                # or just these, and write
+scripts/collect-os.sh web0 db0                      # or just these, and write
 ```
 
 `stackmap.py` is standard library only, so it runs wherever `python3` does.
@@ -93,7 +93,7 @@ unreachable.
 
 ```yaml
 config:
-  domain: us.archive.org
+  domain: example.internal
 ```
 
 Leave it out and the VM ids are used as hostnames directly;
