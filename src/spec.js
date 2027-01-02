@@ -185,8 +185,22 @@ export function metricsFor(entity, entityType) {
 // to use the original.
 function resolveEntityFields(query, entity) {
   return query
+    .replaceAll('{{hostedOn.hostedOn}}', parentOf(entity)?.hostedOn ?? '')
     .replaceAll('{{hostedOn}}', entity.hostedOn ?? '')
     .replaceAll('{{sourceName}}', entity.sourceName ?? entity.image ?? entity.id)
+}
+
+// The entity an entity is hosted on, whichever tier that is. Only
+// `{{hostedOn.hostedOn}}` needs it: a container addressed two levels up
+// (a deployment by its cluster, not just its namespace) can't get there
+// from its own fields.
+function parentOf(entity) {
+  if (!entity.hostedOn) return null
+  return (
+    allVms().find((vm) => vm.id === entity.hostedOn) ??
+    allServers().find((server) => server.id === entity.hostedOn) ??
+    null
+  )
 }
 
 // Same idea as metricsFor, for an entity's `links: [{ label, url }]` (see
@@ -310,10 +324,10 @@ export function redirectEdges(edges, redirect) {
 // `hostedOn` is optional — only containers currently have a link needing
 // it (e.g. a per-VM-hostname Sentry search), so callers without one (VMs
 // resolving their own links) just omit it.
-export function resolveLinkUrl(link, resourceId, hostedOn) {
-  let url = link.url.replaceAll('{{id}}', resourceId)
-  if (hostedOn) url = url.replaceAll('{{hostedOn}}', hostedOn)
-  return url
+// A link template addresses an entity the same way a metric query does, so
+// that anything addressable by a query is addressable by a link.
+export function resolveLinkUrl(link, entity) {
+  return resolveEntityFields(link.url.replaceAll('{{id}}', entity.id), entity)
 }
 
 export function buildTree() {

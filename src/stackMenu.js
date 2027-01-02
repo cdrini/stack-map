@@ -47,7 +47,7 @@ function section(heading, items) {
 // resolve (UAvatar's built-in `error` handling).
 function linkItems(entity, entityType) {
   return linksFor(entity, entityType).map((link) => {
-    const url = resolveLinkUrl(link, entity.id, entity.hostedOn)
+    const url = resolveLinkUrl(link, entity)
     return {
       label: link.label,
       avatar: { src: faviconUrl(url), icon: 'i-lucide-link' },
