@@ -38,6 +38,16 @@ const solrGroups = computed(() => groupSolrMetricsByHandler(families.value.solrM
 const otherMetrics = computed(() => families.value.otherMetrics)
 const countMetric = computed(() => families.value.countMetric)
 
+// A wrapper whose every row is hidden still contributes its own padding, so
+// a box with nothing left to show would sit a few pixels taller than an
+// empty one. The rows stay mounted either way — unmounting them would take
+// the badges that decide they're hidden with them, and they could never
+// come back.
+const hasVisibleSolr = computed(() => solrGroups.value.some((g) => !emptyHandlers.value.get(g.handler)))
+const hasVisibleMetrics = computed(() =>
+  otherMetrics.value.some((m) => !emptyHandlers.value.get(metricKey(m)))
+)
+
 // Same idea as VmBox.vue's totalBadges/checkAllSettled, scoped to just this
 // one container's own badges rather than a whole VM's worth.
 const totalBadges = computed(
@@ -143,7 +153,11 @@ defineExpose({ measure })
         />
       </div>
     </div>
-    <div v-if="solrGroups.length" class="map-container-node__metrics">
+    <div
+      v-if="solrGroups.length"
+      class="map-container-node__metrics"
+      :class="{ 'map-container-node__metrics--empty': !hasVisibleSolr }"
+    >
       <div
         v-for="group in solrGroups"
         v-show="!emptyHandlers.get(group.handler)"
@@ -159,7 +173,11 @@ defineExpose({ measure })
         />
       </div>
     </div>
-    <div v-if="otherMetrics.length" class="map-container-node__metrics">
+    <div
+      v-if="otherMetrics.length"
+      class="map-container-node__metrics"
+      :class="{ 'map-container-node__metrics--empty': !hasVisibleMetrics }"
+    >
       <div
         v-for="metric in otherMetrics"
         v-show="!emptyHandlers.get(metricKey(metric))"
@@ -242,6 +260,10 @@ defineExpose({ measure })
   display: flex;
   flex-direction: column;
   padding-bottom: 3px;
+}
+
+.map-container-node__metrics--empty {
+  padding-bottom: 0;
 }
 
 .map-container-node__metrics-row {

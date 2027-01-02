@@ -76,6 +76,22 @@ const countMetricByContainer = computed(() =>
   Object.fromEntries(props.vm.containers.map((c) => [c.id, containerFamiliesById.value[c.id].countMetric]))
 )
 
+// A wrapper whose every row is hidden still contributes its own padding, so
+// a container with nothing left to show would sit a few pixels taller than
+// one that never had a badge. The rows stay mounted either way — unmounting
+// them would take the badges that decide they're hidden with them, and they
+// could never come back.
+function hasVisibleSolr(containerId) {
+  return solrGroupsByContainer.value[containerId].some(
+    (g) => !emptyHandlers.value.get(containerId + ':' + g.handler)
+  )
+}
+function hasVisibleMetrics(containerId) {
+  return otherMetricsByContainer.value[containerId].some(
+    (m) => !emptyHandlers.value.get(containerId + ':' + metricKey(m))
+  )
+}
+
 // Rather than hand-tracking header/row/divider pixel heights in mapLayout.js
 // (a stack of independently-evolvable numbers that drifted out of sync with
 // this file's CSS more than once), the box just renders at its natural
@@ -370,7 +386,11 @@ defineExpose({ measure })
             />
           </div>
         </div>
-        <div v-if="solrGroupsByContainer[c.id].length" class="map-container__metrics">
+        <div
+          v-if="solrGroupsByContainer[c.id].length"
+          class="map-container__metrics"
+          :class="{ 'map-container__metrics--empty': !hasVisibleSolr(c.id) }"
+        >
           <div
             v-for="group in solrGroupsByContainer[c.id]"
             v-show="!emptyHandlers.get(c.id + ':' + group.handler)"
@@ -386,7 +406,11 @@ defineExpose({ measure })
             />
           </div>
         </div>
-        <div v-if="otherMetricsByContainer[c.id].length" class="map-container__metrics">
+        <div
+          v-if="otherMetricsByContainer[c.id].length"
+          class="map-container__metrics"
+          :class="{ 'map-container__metrics--empty': !hasVisibleMetrics(c.id) }"
+        >
           <div
             v-for="metric in otherMetricsByContainer[c.id]"
             v-show="!emptyHandlers.get(c.id + ':' + metricKey(metric))"
@@ -665,6 +689,10 @@ defineExpose({ measure })
    need a second line (see SolrBadge.vue's error/timeout row), and the box
    is measured from real DOM geometry rather than assumed, so there's
    nothing to clip against. */
+.map-container__metrics--empty {
+  padding-bottom: 0;
+}
+
 .map-container__metrics-row {
   display: flex;
   align-items: center;
