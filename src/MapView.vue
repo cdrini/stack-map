@@ -26,6 +26,7 @@ import { layoutExternals, EXTERNAL_ROW_GAP } from './externalLayout.js'
 import { usePanZoom } from './usePanZoom.js'
 import { basePrefix } from './apiBase.js'
 import { osLabels } from './osInfo.js'
+import { appFor } from './apps.js'
 import { persistedRef } from './persistedRef.js'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue'
@@ -667,7 +668,14 @@ const { view, dragging, onWheel, onPointerDown, onPointerMove, onPointerUp, zoom
             :style="{ left: s.x + 'px', top: s.y + 'px', width: s.width + 'px', height: s.height + 'px' }"
           >
             <div class="map-server__label">
-              <span class="map-server__icon">&#9639;</span>
+              <img
+                v-if="appFor(s.server.application)?.icon"
+                class="map-server__app-icon"
+                :src="appFor(s.server.application).icon"
+                :alt="appFor(s.server.application).label"
+                :title="appFor(s.server.application).label"
+              />
+              <span v-else class="map-server__icon">&#9639;</span>
               {{ s.server.id }}
               <CpuBadge
                 v-if="partitionMetricFamilies(metricsFor(s.server, 'server')).cpuMetrics.length"
@@ -1095,6 +1103,12 @@ const { view, dragging, onWheel, onPointerDown, onPointerMove, onPointerUp, zoom
 
 .map-server__icon {
   color: #94a3b8;
+}
+
+.map-server__app-icon {
+  width: 13px;
+  height: 13px;
+  vertical-align: -2px;
 }
 
 .map-section-label {
