@@ -211,6 +211,29 @@ which is how a VM-tier template stays off the namespace boxes: a discovered
 entity's `kind` is its tier's name in the cluster's vocabulary (`deployment`,
 `namespace`), while a declared one's defaults to its entity type.
 
+### Edges from manifests
+
+A VM's edges are hand-written because nothing declares them. A cluster's are
+declared, just not anywhere the map can see: under a namespace default-deny a
+workload reaches exactly what a NetworkPolicy names, and only a Gateway's
+HTTPRoutes decide what reaches it. `server/manifest_edges.py` reads those out
+of *rendered* manifests — `helm template`, `kubectl get -o yaml` and `argocd
+app manifests` all produce a stream it accepts, which keeps it out of the
+business of values files, subcharts and Go templates:
+
+```sh
+cd server
+uv run python manifest_edges.py check <rendered.yaml>  # where spec and manifests disagree
+uv run python manifest_edges.py edges <rendered.yaml>  # the manifests' side, as a spec fragment
+```
+
+It never writes to the spec. An edge's *label* ("queries", "proxies to") is a
+judgement about what a connection means, which a port number doesn't carry,
+so the edges stay hand-written and this only says which ones are missing, and
+which drawn ones no rule allows. Resolving the far end is what `ports:` on a
+container entity is for: a policy names a host and a port, and without the
+port a host resolves no further than its VM.
+
 ## Dev
 
 ```sh
