@@ -4,5 +4,4 @@ nodeLinker: hoisted
 # None of these need their install scripts here.
 allowBuilds:
   errx: false
-  esbuild: false
   vue-demi: false
