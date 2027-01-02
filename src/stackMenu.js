@@ -46,14 +46,20 @@ function section(heading, items) {
 // falling back to a generic link icon if it 404s or the origin doesn't
 // resolve (UAvatar's built-in `error` handling).
 function linkItems(entity, entityType) {
-  return linksFor(entity, entityType).map((link) => {
-    const url = resolveLinkUrl(link, entity)
-    return {
+  return linksFor(entity, entityType)
+    .map((link) => ({ link, url: resolveLinkUrl(link, entity) }))
+    // A null url means the template named something this entity hasn't got
+    // (see resolveLinkUrl) — the link doesn't apply here, so it isn't
+    // offered. Unlike "View definition", which is shown disabled because a
+    // container with no definition is a gap worth seeing, a link that
+    // doesn't apply is not a gap: a workload no Argo CD app deploys has
+    // nothing missing.
+    .filter(({ url }) => url)
+    .map(({ link, url }) => ({
       label: link.label,
       avatar: { src: faviconUrl(url), icon: 'i-lucide-link' },
       onSelect: () => window.open(url, '_blank', 'noopener'),
-    }
-  })
+    }))
 }
 
 function metricSection(type) {

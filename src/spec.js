@@ -327,7 +327,15 @@ export function redirectEdges(edges, redirect) {
 // A link template addresses an entity the same way a metric query does, so
 // that anything addressable by a query is addressable by a link.
 export function resolveLinkUrl(link, entity) {
-  return resolveEntityFields(link.url.replaceAll('{{id}}', entity.id), entity)
+  const url = resolveEntityFields(link.url.replaceAll('{{id}}', entity.id), entity)
+    // Anything else in braces is a field the entity may carry — which is how
+    // a link reaches something only the spec knows (which Argo CD app
+    // deploys this), without the URL shape having to be repeated per entity.
+    .replace(/\{\{(\w+)\}\}/g, (placeholder, field) => entity[field] ?? placeholder)
+  // A link naming a field this entity hasn't got isn't a broken link, it's a
+  // link that doesn't apply — the caller drops it rather than offering a URL
+  // with a hole in it.
+  return /\{\{\w+\}\}/.test(url) ? null : url
 }
 
 export function buildTree() {
