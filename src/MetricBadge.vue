@@ -67,12 +67,14 @@ const decimals = computed(() => (isCustom.value ? (props.metric.decimals ?? 2) :
 // SolrBadge gives an idle handler. Compared against the rounded figure, so
 // it matches what would have been on screen, and never against `null`:
 // still loading, or a fetch that failed, is not a reading.
-const isEmpty = computed(
-  () =>
-    props.metric.hideBelow !== undefined &&
-    value.value !== null &&
-    Number(value.value.toFixed(decimals.value)) < props.metric.hideBelow
-)
+const isEmpty = computed(() => {
+  // An `optional:` metric with nothing to report renders no chip at all, but
+  // its row still holds a line's height — so the row has to go too, or a
+  // deployment with no autoscaler and no limits shows as blank lines.
+  if (status.value !== 'loading' && value.value === null) return !!props.metric.optional
+  if (props.metric.hideBelow === undefined || value.value === null) return false
+  return Number(value.value.toFixed(decimals.value)) < props.metric.hideBelow
+})
 watch(isEmpty, (val) => emit('empty-change', val), { immediate: true })
 
 const display = computed(() => {
