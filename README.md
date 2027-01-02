@@ -173,6 +173,52 @@ keeps moving and its line numbers are only right until the next compose edit
 rewrites `definition:` lines, and leaves ones it couldn't resolve alone, so a
 renamed or removed service gets reported instead of silently mangled.
 
+### Anchors into a chart, where a line number means nothing
+
+A cluster workload (see below) has a `definition:` too, but there is no file
+in which it is a block of its own. Its deployment is templated, so the same
+`templates/` render every workload the chart has: one line range there is the
+same range for all of them and says nothing about any one. What differs per
+workload is the *values* the template is rendered with — a key apiece,
+carrying its replica counts, resources, autoscaling triggers and the prose
+explaining them.
+
+So the durable coordinate is a `(file, key)` pair rather than a service name,
+written on the entity as `definedBy: { source, file, key }`, and
+`server/key_refs.py` resolves the key to the lines it currently occupies.
+`key` is a dotted path, since a chart reuses key names at different depths and
+only a path is unambiguous. A block runs from its key line to the end of its
+body and takes in the comments directly above the key: in a values file that
+prose *is* the definition, which isn't true of the comments introducing a
+compose service.
+
+Unlike the compose anchors, these are resolved **offline and written into the
+spec**, not recomputed per request. The repository holding a chart may well be
+a private one, and a map that refreshed these itself would need a credential
+to read it — a secret to hold, rotate and guard on a box whose only job is
+drawing boxes, for the sake of one menu item. Resolving from a local clone
+instead keeps the running service credential-free; the cost is that the
+anchors go stale between runs, which is what `check` is for.
+
+```sh
+cd server
+uv run python key_refs.py --repo <clone> keys <chart>/values.yaml  # keys and their line ranges, to pick one
+uv run python key_refs.py --repo <clone> check                     # what's gone stale; exits non-zero if anything has
+uv run python key_refs.py --repo <clone> update                    # rewrite (or add) the anchors in place
+```
+
+`--repo` takes a clone rather than a URL, which is what makes the
+credential-free part structural instead of a rule to remember; pass
+`<source>=<path>`, repeatably, when sources are different repositories. The
+spec's `definitionSources:` says which ref each source is read at, and how a
+(file, line range) becomes a URL — a template, since forges disagree on how to
+spell a range (`#L10-L20` on GitHub, `#L10-20` on GitLab). As with
+`compose_refs.py`, `update` pins to the resolved sha and leaves anything it
+couldn't resolve alone.
+
+A workload whose chart is in no clone to hand simply keeps the disabled menu
+item, the same as one nothing in the spec annotates at all.
+
 ## Cluster workloads
 
 A cluster isn't a list worth keeping: its workloads come and go, and a spec

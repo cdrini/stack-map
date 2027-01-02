@@ -164,7 +164,11 @@ def candidate_services(container_id: str) -> list[str]:
 
 
 class LocalRepo:
-    """Compose files out of a clone, for shas it has already fetched."""
+    """Files out of a clone, for shas it has already fetched.
+
+    Also what key_refs.py reads its values files with — a private
+    repository has no public raw endpoint to stand in for this.
+    """
 
     def __init__(self, path: Path):
         self.path = path
