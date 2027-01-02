@@ -255,6 +255,13 @@ export function infoMetric(metrics, type) {
   return metrics.find((m) => m.type === type)
 }
 
+// Identifies one metric within an entity's list. `type` alone doesn't: every
+// self-describing metric is `type: custom`, so a deployment's five of them
+// would share a key.
+export function metricKey(metric) {
+  return metric.type === 'custom' ? `custom:${metric.name}` : metric.type
+}
+
 // A metric that says how many of something there are, rather than how it's
 // doing — `display: count` in the spec. It belongs in the header chip next
 // to the name (see CountBadge), so it's pulled out of the badge rows here.

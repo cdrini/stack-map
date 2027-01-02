@@ -7,6 +7,7 @@ import {
   groupDiskMetricsByDisk,
   groupHaproxyMetricsByBackend,
   groupSolrMetricsByHandler,
+  metricKey,
 } from './metrics.js'
 import { stackMenuItems } from './stackMenu.js'
 import { openVmInfo } from './vmInfo.js'
@@ -304,8 +305,18 @@ defineExpose({ measure })
         />
         </UContextMenu>
       </div>
-      <div v-for="metric in otherMetrics" :key="metric.type" class="map-vm__metrics-row">
-        <MetricBadge :metric="metric" :resource-id="vm.id" @settled="onBadgeSettled" />
+      <div
+        v-for="metric in otherMetrics"
+        v-show="!emptyHandlers.get(metricKey(metric))"
+        :key="metricKey(metric)"
+        class="map-vm__metrics-row"
+      >
+        <MetricBadge
+          :metric="metric"
+          :resource-id="vm.id"
+          @settled="onBadgeSettled"
+          @empty-change="(v) => setHandlerEmpty(metricKey(metric), v)"
+        />
       </div>
     </div>
 
@@ -376,8 +387,18 @@ defineExpose({ measure })
           </div>
         </div>
         <div v-if="otherMetricsByContainer[c.id].length" class="map-container__metrics">
-          <div v-for="metric in otherMetricsByContainer[c.id]" :key="metric.type" class="map-container__metrics-row">
-            <MetricBadge :metric="metric" :resource-id="c.id" @settled="onBadgeSettled" />
+          <div
+            v-for="metric in otherMetricsByContainer[c.id]"
+            v-show="!emptyHandlers.get(c.id + ':' + metricKey(metric))"
+            :key="metricKey(metric)"
+            class="map-container__metrics-row"
+          >
+            <MetricBadge
+              :metric="metric"
+              :resource-id="c.id"
+              @settled="onBadgeSettled"
+              @empty-change="(v) => setHandlerEmpty(c.id + ':' + metricKey(metric), v)"
+            />
           </div>
         </div>
       </div>

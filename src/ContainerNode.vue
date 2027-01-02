@@ -9,7 +9,12 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { metricsFor } from './spec.js'
 import { appFor } from './apps.js'
-import { partitionMetricFamilies, groupHaproxyMetricsByBackend, groupSolrMetricsByHandler } from './metrics.js'
+import {
+  partitionMetricFamilies,
+  groupHaproxyMetricsByBackend,
+  groupSolrMetricsByHandler,
+  metricKey,
+} from './metrics.js'
 import { stackMenuItems } from './stackMenu.js'
 import UContextMenu from '@nuxt/ui/components/ContextMenu.vue'
 import HaproxyBadge from './HaproxyBadge.vue'
@@ -155,8 +160,18 @@ defineExpose({ measure })
       </div>
     </div>
     <div v-if="otherMetrics.length" class="map-container-node__metrics">
-      <div v-for="metric in otherMetrics" :key="metric.type" class="map-container-node__metrics-row">
-        <MetricBadge :metric="metric" :resource-id="container.id" @settled="onBadgeSettled" />
+      <div
+        v-for="metric in otherMetrics"
+        v-show="!emptyHandlers.get(metricKey(metric))"
+        :key="metricKey(metric)"
+        class="map-container-node__metrics-row"
+      >
+        <MetricBadge
+          :metric="metric"
+          :resource-id="container.id"
+          @settled="onBadgeSettled"
+          @empty-change="(v) => setHandlerEmpty(metricKey(metric), v)"
+        />
       </div>
     </div>
   </div>

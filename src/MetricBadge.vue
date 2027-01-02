@@ -5,7 +5,7 @@
 // (see metrics.js's partitionCpuMetrics) before this component ever sees
 // them, so it doesn't need to know that family exists.
 
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import {
   fetchLatestMetric,
   resolveMetricQuery,
@@ -20,7 +20,7 @@ const props = defineProps({
   resourceId: { type: String, required: true },
 })
 
-const emit = defineEmits(['settled'])
+const emit = defineEmits(['settled', 'empty-change'])
 
 // See useMetric.js/CpuBadge.vue — handles the mount+refresh+status
 // lifecycle; this badge just derives its own fields from whatever it last
@@ -60,6 +60,21 @@ const color = computed(() => {
 // Two decimals suits a rate or a percentage, but not a count of things —
 // `decimals:` lets a custom metric say which it is.
 const decimals = computed(() => (isCustom.value ? (props.metric.decimals ?? 2) : 2))
+// Some readings are only worth a badge once they're high enough to mean
+// something: a restart count is noise at 0, and how close a deployment is to
+// its ceiling doesn't matter until it's close. `hideBelow:` is where that
+// starts, and the row comes and goes on its own — the same treatment
+// SolrBadge gives an idle handler. Compared against the rounded figure, so
+// it matches what would have been on screen, and never against `null`:
+// still loading, or a fetch that failed, is not a reading.
+const isEmpty = computed(
+  () =>
+    props.metric.hideBelow !== undefined &&
+    value.value !== null &&
+    Number(value.value.toFixed(decimals.value)) < props.metric.hideBelow
+)
+watch(isEmpty, (val) => emit('empty-change', val), { immediate: true })
+
 const display = computed(() => {
   if (value.value === null) return null
   // An unmapped number is shown as itself rather than swallowed: the query
